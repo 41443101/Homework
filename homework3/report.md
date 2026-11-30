@@ -2,7 +2,7 @@
 
 作業三
 
-# 題目：多項式類別（Polynomial）— 有 header node 的環狀鏈結串列
+# 題目：多項式類別（Polynomial）
 
 ## 解題說明
 
