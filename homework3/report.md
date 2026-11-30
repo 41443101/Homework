@@ -314,7 +314,7 @@ float Polynomial::Evaluate(float x) const {
 
 int main() {
     Polynomial a, b;
-    cout << "輸入 a：";
+    cout << "輸入 a（項數 係數 次方 ...）：";
     cin >> a;
     cout << "輸入 b：";
     cin >> b;
@@ -325,8 +325,13 @@ int main() {
     cout << "a * b = " << a * b << endl;
     cout << "a(2) = " << a.Evaluate(2) << endl;
     Polynomial c(a);
+    cout << "複製建構子 c(a)：c = " << c << endl;
     c = b;
-    cout << "c = " << c << endl;
+    cout << "指定運算子 c = b：c = " << c << endl;
+    Polynomial& r = c;
+    c = r;
+    cout << "自我指定 c = c：c = " << c << endl;
+    cout << "確認 a、b 沒被改到：a = " << a << "，b = " << b << endl;
     return 0;
 }
 ```
