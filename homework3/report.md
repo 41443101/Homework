@@ -6,9 +6,9 @@
 
 ## 解題說明
 
-這題要我用 C++ 的 template 和環狀鏈結串列寫一個 `Polynomial` 類別，用來表示一元多項式，每個節點存一項，裡面有三個東西：`coef`（係數）、`exp`（指數）、`link`（指向下一個節點）。
+這題要我用 template 和環狀鏈結串列寫一個 `Polynomial` 類別，用來表示一元多項式，每個節點存一項，裡面有三個東西：`coef`（係數）、`exp`（指數）、`link`（指向下一個節點）。
 
-題目要我依序寫 `ChainNode`、`Chain`、`ChainIterator`、`Polynomial` 四個類別，其中 `Polynomial` 要有這些功能：
+題目要我依序寫 `ChainNode`、`Chain`、`ChainIterator`、`Polynomial` 四個類別，另外還有加分項 Available Lists。其中 `Polynomial` 要有這些功能：
 
 | 功能 | 說明 |
 |------|------|
@@ -16,7 +16,7 @@
 | `operator<<` | 輸出多項式 |
 | 複製建構子 | 用另一個多項式來初始化自己 |
 | `operator=` | 指定運算子，把 `a` 的內容丟給 `*this` |
-| 解構子 | 把所有節點釋放掉 |
+| 解構子 | 把所有節點還給 available-space list |
 | `operator+` | 兩個多項式相加 |
 | `operator-` | 兩個多項式相減 |
 | `operator*` | 兩個多項式相乘 |
@@ -24,7 +24,7 @@
 
 輸入格式是先給項數 n，再給 n 組「係數 指數」，而且指數要由大到小。
 
-這次我沒有做加分項（Available Lists），所以要新節點就直接 `new`，不要的時候直接 `delete`。
+這次我有做加分項（Available Lists）：不要的節點不直接 `delete`，而是放進一條 available-space list，之後要新節點時先從裡面拿，沒有才 `new`。
 
 ## 解題策略
 
@@ -42,12 +42,23 @@
 ### 四個類別
 
 1. **`ChainNode<T>`**：就是節點，存 `data` 和 `link`。
-2. **`Chain<T>`**：有 header 的環狀串列。我多記了一個 `last` 指標，所以 `InsertBack`（尾端新增）是 O(1)。另外還有 `Clear`（清掉全部資料節點）、`Begin()`、`End()`，以及複製建構子、`operator=`、解構子。
+2. **`Chain<T>`**：有 header 的環狀串列。我多記了一個 `last` 指標，所以 `InsertBack`（尾端新增）是 O(1)。另外還有 `GetNode`（拿節點）、`Clear`（把全部資料節點還給 available-space list）、`Begin()`、`End()`，以及複製建構子、`operator=`、解構子。
 3. **`ChainIterator<T>`**：迭代器，有 `*`（取資料）、`++`（走下一個）、`!=`（比較）。因為 `End()` 回傳的是 header，所以走訪串列的標準寫法是：
    ```cpp
    for (ChainIterator<Term> it = x.poly.Begin(); it != x.poly.End(); ++it)
    ```
 4. **`Polynomial`**：裡面放一個 `Chain<Term>`，`Term` 就是 `{coef, exp}`，所有多項式的功能都是靠這條串列做出來的。
+
+### 加分項：Available Lists
+
+平常如果一個節點不用了，就直接 `delete` 還給作業系統，下次要用再 `new` 一個新的。但多項式的運算會一直產生暫時的多項式（像 `temp`、`neg`、`+` 的結果），節點不斷被建立又被丟掉，這樣會一直 `new` 和 `delete`。所以題目希望我們把不要的節點收起來，下次直接拿來用。
+
+我的做法是：
+
+- **`av`**：在 `Chain` 裡放一個 `static` 的指標 `av`，指向 available-space list 的第一個節點。因為是 `static`，所以同一種型別的所有 `Chain` 都共用同一條，A 多項式丟掉的節點，B 多項式可以直接拿去用。
+- **`GetNode()`**：要新節點的時候先看 `av` 有沒有東西，有的話就拿第一個，`av` 往後移；沒有才 `new`。
+- **`Clear()`**：不用一個一個 `delete`，因為 `Chain` 有 `last` 指標，所以可以直接把「最後一個節點」接到 `av` 前面，再讓 `av` 指向這串的第一個節點，整串一次還回去，只要 O(1)。
+- **解構子**：先 `Clear()`，再把 header 也接回 `av`，所以連 header 都能被重複利用。
 
 ### 加法：像合併兩個排好的串列
 
@@ -78,13 +89,13 @@
 
 ### 三大函式（複製建構子、指定運算子、解構子）
 
-`Chain` 裡面有用 `new` 出來的節點，所以這三個一定要自己寫：
+`Chain` 裡面有節點是動態配置的，所以這三個一定要自己寫：
 
-- **複製建構子**：先建立自己的 header（`last` 也指向 header），再把對方的每個節點資料一個一個 `InsertBack` 進來。這樣是深層複製，不是只複製指標。
-- **指定運算子**：先檢查 `this != &c`（避免自己指定給自己），再 `Clear()` 把舊的節點清掉（`last` 回到 header），最後再一個一個複製。
-- **解構子**：先 `Clear()` 把所有資料節點刪掉，再 `delete header`。
+- **複製建構子**：先用 `GetNode()` 建立自己的 header（`last` 也指向 header），再把對方的每個節點資料一個一個 `InsertBack` 進來。這樣是深層複製，不是只複製指標。
+- **指定運算子**：先檢查 `this != &c`（避免自己指定給自己），再 `Clear()` 把舊的節點還給 `av`（`last` 回到 header），最後再一個一個複製。
+- **解構子**：先 `Clear()` 把所有資料節點還給 `av`，再把 header 也接回 `av`。
 
-`Polynomial` 的複製建構子和 `operator=` 直接呼叫 `Chain` 的版本就好。`Polynomial` 自己的解構子是空的，因為離開作用域的時候，裡面的 `Chain` 會自動呼叫它的解構子。
+`Polynomial` 的複製建構子和 `operator=` 直接呼叫 `Chain` 的版本就好。`Polynomial` 自己的解構子是空的，因為離開作用域的時候，裡面的 `Chain` 會自動呼叫它的解構子，節點就會被還給 `av`。
 
 ## 程式實作
 
@@ -106,8 +117,8 @@ public:
     ChainNode<T>* cur;
 
     ChainIterator(ChainNode<T>* p = 0) { cur = p; }
-    T& operator*() { return cur->data; }          // 取出資料
-    ChainIterator<T>& operator++() {              // 往下一個節點
+    T& operator*() { return cur->data; }
+    ChainIterator<T>& operator++() {
         cur = cur->link;
         return *this;
     }
@@ -118,36 +129,48 @@ template <class T>
 class Chain {
 public:
     ChainNode<T>* header;
-    ChainNode<T>* last;           // 指向最後一個節點（空串列時指向 header）
+    ChainNode<T>* last;
+    static ChainNode<T>* av;
+
+    ChainNode<T>* GetNode() {
+        ChainNode<T>* x;
+        if (av != 0) {
+            x = av;
+            av = av->link;
+        }
+        else {
+            x = new ChainNode<T>;
+        }
+        return x;
+    }
+
     Chain() {
-        header = new ChainNode<T>;
-        header->link = header;    // 空串列：header 指向自己
+        header = GetNode();
+        header->link = header;
         last = header;
     }
 
     Chain(const Chain<T>& c) {
-        header = new ChainNode<T>;
+        header = GetNode();
         header->link = header;
         last = header;
         for (ChainNode<T>* p = c.header->link; p != c.header; p = p->link)
             InsertBack(p->data);
     }
 
-    // 刪除所有資料節點（header 留著）
     void Clear() {
-        ChainNode<T>* p = header->link;
-        while (p != header) {
-            ChainNode<T>* next = p->link;
-            delete p;
-            p = next;
+        if (header->link != header) {
+            last->link = av;
+            av = header->link;
+            header->link = header;
+            last = header;
         }
-        header->link = header;
-        last = header;
     }
 
     ~Chain() {
         Clear();
-        delete header;
+        header->link = av;
+        av = header;
     }
 
     Chain<T>& operator=(const Chain<T>& c) {
@@ -160,7 +183,7 @@ public:
     }
 
     void InsertBack(const T& e) {
-        ChainNode<T>* p = new ChainNode<T>;
+        ChainNode<T>* p = GetNode();
         p->data = e;
         p->link = header;
         last->link = p;
@@ -170,6 +193,8 @@ public:
     ChainIterator<T> Begin() const { return ChainIterator<T>(header->link); }
     ChainIterator<T> End() const { return ChainIterator<T>(header); }
 };
+
+template <class T> ChainNode<T>* Chain<T>::av = 0;
 
 struct Term {
     int coef;
@@ -220,8 +245,7 @@ ostream& operator<<(ostream& os, const Polynomial& x) {
         int e = (*it).exp;
         if (isFirst) {
             if (c < 0) os << "-";
-        }
-        else {
+        } else {
             if (c < 0) os << " - ";
             else os << " + ";
         }
@@ -229,15 +253,14 @@ ostream& operator<<(ostream& os, const Polynomial& x) {
         if (a < 0) a = -a;
         if (e == 0) {
             os << a;
-        }
-        else {
+        } else {
             if (a != 1) os << a;
             os << "x";
             if (e != 1) os << "^" << e;
         }
         isFirst = false;
     }
-    if (isFirst) os << 0;      // 零多項式
+    if (isFirst) os << 0;
     return os;
 }
 
@@ -248,15 +271,13 @@ Polynomial Polynomial::operator+(const Polynomial& b) const {
     while (ai != poly.End() && bi != b.poly.End()) {
         int ae = (*ai).exp, be = (*bi).exp;
         if (ae == be) {
-            c.Append((*ai).coef + (*bi).coef, ae);   // 和為0會被擋掉
+            c.Append((*ai).coef + (*bi).coef, ae);
             ++ai;
             ++bi;
-        }
-        else if (ae > be) {
+        } else if (ae > be) {
             c.Append((*ai).coef, ae);
             ++ai;
-        }
-        else {
+        } else {
             c.Append((*bi).coef, be);
             ++bi;
         }
@@ -293,7 +314,7 @@ float Polynomial::Evaluate(float x) const {
 
 int main() {
     Polynomial a, b;
-    cout << "輸入 a（項數 係數 次方 ...）：";
+    cout << "輸入 a：";
     cin >> a;
     cout << "輸入 b：";
     cin >> b;
@@ -314,13 +335,14 @@ int main() {
 
 假設 a 有 m 項、b 有 n 項（都是指非零項的數量），`L` 代表串列目前的長度。
 
-因為 `Chain` 有記著尾端指標 `last`，所以 `InsertBack` 不用從頭走到尾，是 O(1)。這樣所有「一項一項放進結果」的函式，都可以維持線性時間。
+因為 `Chain` 有記著尾端指標 `last`，所以 `InsertBack` 不用從頭走到尾，是 O(1)。另外因為有 available-space list，`GetNode()` 不管是拿 `av` 的節點還是 `new` 一個新的，都是 O(1)，而且 `Clear()` 可以把整串節點一次還回去，也是 O(1)。
 
 | 函式 | 時間複雜度 | 空間複雜度 | 說明 |
 |------|-----------|-----------|------|
-| `Chain()`、`Begin()`、`End()` | O(1) | O(1) | 只是建一個節點或回傳指標 |
+| `Chain()`、`Begin()`、`End()` | O(1) | O(1) | 只是拿一個節點或回傳指標 |
+| `GetNode` | O(1) | O(1) | 從 `av` 拿第一個，沒有才 `new` |
 | `InsertBack`、`Append` | O(1) | O(1) | 直接接在 `last` 後面 |
-| `Clear`、解構子 | O(L) | O(1) | 每個節點 `delete` 一次 |
+| `Clear`、解構子 | **O(1)** | O(1) | 整串接回 `av`，不用一個一個處理 |
 | 複製建構子、`operator=` | O(L) | O(L) | 一個一個 `InsertBack`，每次 O(1) |
 | `operator>>` | **O(n)** | O(n) | 讀 n 項，每項 `Append` 一次 |
 | `operator<<` | O(項數) | O(1) | 走訪一遍 |
@@ -329,9 +351,9 @@ int main() {
 | `operator*` | **O(m²n)** | 最壞 O(mn) | a 的每一項（m 次）要建 `temp`（O(n)），再加到結果並複製，最多 O(mn) |
 | `Evaluate` | **O(m)** | O(1) | 每項算一次 `pow`，把 `pow` 當成常數時間 |
 
-**乘法為什麼是 O(m²n)？** 結果最多會有 mn 項。迴圈總共跑 m 次，每次要建 `temp`（O(n)），再做 `result + temp`（最多走 O(mn)），還要把結果複製回 `result`（O(mn))，所以總共大約是 m × O(mn) = O(m²n)。
+**乘法為什麼是 O(m²n)？** 結果最多會有 mn 項。迴圈總共跑 m 次，每次要建 `temp`（O(n)），再做 `result + temp`（最多走 O(mn)），還要把結果複製回 `result`（O(mn)），所以總共大約是 m × O(mn) = O(m²n)。
 
-**`last` 指標到底差在哪？** 如果 `InsertBack` 每次都要從 header 走到尾端，單次就是 O(L)，那 `operator>>` 和 `operator+` 就會變成 O(n²) 和 O((m+n)²)。多記一個 `last` 指標，成本只是多一個變數，卻能讓這些函式都變回線性。代價是 `Clear()` 這類會動到尾端的地方，要記得一起更新 `last`。
+**`last` 指標到底差在哪？** 如果 `InsertBack` 每次都要從 header 走到尾端，單次就是 O(L)，那 `operator>>` 和 `operator+` 就會變成 O(n²) 和 O((m+n)²)。多記一個 `last` 指標，成本只是多一個變數，卻能讓這些函式都變回線性。而且 `Clear()` 要把整串節點還給 `av`，也需要知道最後一個節點在哪，所以 `last` 同時也讓 O(1) 回收可以做到。代價是會動到尾端的地方，要記得一起更新 `last`。
 
 ## 測試與驗證
 
@@ -347,6 +369,8 @@ int main() {
 | 六 | x² + 1 | x² − 1 | 加法抵消一項、乘法中間項抵消 |
 | 七 | x⁴ − 3x² + 6 | 2x | 兩邊項數差很多、有缺項 |
 | 八 | −x³ + 2x² | x³ − 2x² | 加法結果為 0、減法係數要變號 |
+
+每一組測試都會用到 available-space list：運算過程中產生的暫時多項式（`neg`、`temp`、`+` 的結果等）離開作用域時，節點會被還給 `av`，後面的運算再拿來重複使用，所以測試的結果也同時驗證了「重複利用節點」沒有出錯。
 
 ### 測試輸出
 
@@ -528,25 +552,27 @@ c = x^3 - 2x^2
 
 **二、迭代器讓走訪的寫法變得一致。** `Begin()` 回傳第一個資料節點，`End()` 回傳 header，所以不管是輸出、加法、乘法還是代入，全部都是同一種 `for (it = Begin(); it != End(); ++it)`，不用每個函式自己去碰指標，比較不容易寫錯。
 
-**三、深層複製真的不能省。** `Chain` 裡面有 `new` 出來的節點，所以複製建構子、指定運算子、解構子一定要自己寫。像 `operator+` 這種回傳區域變數的函式，就會用到複製建構子；如果只複製指標，兩個物件會共用同一串節點，一個先解構之後，另一個就會出問題。指定運算子裡的 `if (this != &c)` 也不能省，不然寫 `a = a` 的時候，會先把自己清空，再從已經被刪掉的節點複製。
+**三、深層複製真的不能省。** `Chain` 裡面有動態配置的節點，所以複製建構子、指定運算子、解構子一定要自己寫。像 `operator+` 這種回傳區域變數的函式，就會用到複製建構子；如果只複製指標，兩個物件會共用同一串節點，一個先解構之後，另一個就會出問題。指定運算子裡的 `if (this != &c)` 也不能省，不然寫 `a = a` 的時候，會先把自己清空，再從已經被還回 `av` 的節點複製。
 
 **四、維持「由大到小排好」，加法就變得很簡單。** 我要求使用者照指數由大到小輸入，這樣 `Append` 一項一項接在尾端，串列自然就是排好的。`operator+` 只要兩個迭代器一起往後走就好，不用排序，也不用回頭。
 
 **五、減法和乘法都靠加法。** 減法是把 b 變號再相加；乘法是每一項乘整個 b，再用加法累加。這樣同次項合併、係數抵消變 0 的處理，只需要寫在 `operator+` 一個地方，其他函式都不用重複處理，我覺得這樣很省事。
 
-**六、尾端指標讓插入從 O(L) 變成 O(1)。** 我一開始的 `InsertBack` 是每次都從 header 走到最後一個節點，後來寫效能分析才發現問題：`operator+` 雖然合併本身只要掃一遍，但每放一項進結果就要走到尾端，整體就變成 O((m+n)²) 了。所以後來我在 `Chain` 多加一個 `last` 指標，記錄最後一個節點，插入就直接接在後面。要小心的是，只要會動到尾端的地方（建構子、複製建構子、`Clear()`、`InsertBack()`）都要記得更新 `last`，不然它會指到已經被刪掉的節點。
+**六、尾端指標讓插入從 O(L) 變成 O(1)。** 我一開始的 `InsertBack` 是每次都從 header 走到最後一個節點，後來寫效能分析才發現問題：`operator+` 雖然合併本身只要掃一遍，但每放一項進結果就要走到尾端，整體就變成 O((m+n)²) 了。所以後來我在 `Chain` 多加一個 `last` 指標，記錄最後一個節點，插入就直接接在後面。要小心的是，只要會動到尾端的地方（建構子、複製建構子、`Clear()`、`InsertBack()`）都要記得更新 `last`，不然它會指到已經被還回去的節點。
+
+**七、Available List 讓節點可以重複利用。** 這次做加分項才發現，多項式運算會不斷產生暫時的多項式（像 `neg`、`temp`、`+` 的結果），如果每次都 `new` 再 `delete` 其實很浪費。改成用 `av` 收起來再拿出來用之後，節點不用一直跟作業系統要。而且因為已經有 `last` 指標，`Clear()` 只要把最後一個節點接到 `av` 前面就能整串還回去，是 O(1)，比一個一個 `delete` 快很多。要小心的是，`av` 是 `static`，是所有 `Chain` 共用的，所以不管是誰還回去的節點，其他多項式都拿得到。
 
 ### 這份程式的限制
 
 - 輸入時我假設指數已經由大到小，程式不會幫忙排序，也不會合併重複的指數。
 - 係數用 `int`，所以不支援小數係數。
-- 沒有做加分項（Available Lists），節點是用 `new` 和 `delete` 管理。
+- 因為 `av` 是 `static`，被收進去的節點會一直留在 available-space list 裡，直到程式結束才由作業系統收回，我沒有另外寫程式把 `av` 裡的節點 `delete` 掉。
 
 ## 申論及開發報告
 
 ### 這題用到的資料結構是環狀鏈結串列
 
-多項式有幾項要等使用者輸入才知道，而且相加、相乘之後項數還會再變，所以比較適合用動態的資料結構。鏈結串列每多一項只要 `new` 一個節點，不用像陣列一樣要先決定大小，也不用搬資料。
+多項式有幾項要等使用者輸入才知道，而且相加、相乘之後項數還會再變，所以比較適合用動態的資料結構。鏈結串列每多一項只要拿一個節點，不用像陣列一樣要先決定大小，也不用搬資料。
 
 ### 為什麼只存非零項
 
@@ -589,12 +615,17 @@ c = x^3 - 2x^2
 
 ### 為什麼一定要寫三大函式
 
-`Chain` 裡有指標 `header`，指向用 `new` 出來的節點。如果不自己寫複製建構子，編譯器預設的是「淺層複製」，兩個物件的 `header` 會指到同一串節點。這樣其中一個物件解構的時候把節點 `delete` 掉，另一個物件就變成懸空指標，之後再解構一次就會重複釋放，程式就會當掉。所以：
+`Chain` 裡有指標 `header`，指向動態配置的節點。如果不自己寫複製建構子，編譯器預設的是「淺層複製」，兩個物件的 `header` 會指到同一串節點。這樣其中一個物件解構的時候把節點還回 `av`，另一個物件就會指著已經被別人拿去重複使用的節點，資料會被改掉，甚至同一個節點被還兩次，讓 `av` 裡面的串列接成一個圈，程式就會出問題。所以：
 
-- **複製建構子**：建立自己的 header，再把對方的每個節點資料一個一個複製過來。
+- **複製建構子**：用 `GetNode()` 建立自己的 header，再把對方的每個節點資料一個一個複製過來。
 - **指定運算子**：先檢查是不是自己指定給自己，再 `Clear()` 掉舊的節點，最後逐一複製。
-- **解構子**：`Clear()` 刪除所有資料節點，再 `delete header`。
+- **解構子**：`Clear()` 把所有資料節點還給 `av`，再把 header 也還給 `av`。
 
-### 沒有做 Available List 的原因與替代做法
+### 為什麼要做 Available List，又為什麼是 O(1)
 
-題目的加分項是用一條 available-space list 來回收節點，下次要新節點的時候，先從裡面拿，沒有才去 `new`。這次作業我沒有做加分項，所以解構子和 `Clear()` 都是直接用 `delete` 把節點還給作業系統，要新節點就直接 `new`。功能上完全一樣，只是不會重複利用節點而已。
+題目的加分項是用一條 available-space list 來回收節點，下次要新節點的時候，先從裡面拿，沒有才去 `new`。我覺得這樣做有兩個好處：
+
+1. **減少 `new` 和 `delete` 的次數。** 多項式運算一直在產生暫時的多項式，每個都要用到節點，用完又丟掉。有了 `av`，這些節點可以反覆使用，不用一直向作業系統要記憶體、再還回去。
+2. **回收很快。** 因為 `Chain` 是環狀、又有 `last` 指標，所以整串節點可以一次接回 `av`：把最後一個節點的 `link` 指到 `av`，再讓 `av` 指向這串的第一個節點，不需要一個一個走訪，所以 `Clear()` 和解構子都是 O(1)。
+
+我的 `av` 是 `static` 的，所以同一種型別的 `Chain` 共用同一條 available-space list。代價是沒有被拿走的節點會一直留在 `av` 裡，直到程式結束，但這份作業的資料量不大，這樣的設計已經夠用了。
