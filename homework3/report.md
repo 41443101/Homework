@@ -24,8 +24,6 @@
 
 輸入格式是先給項數 n，再給 n 組「係數 指數」，而且指數要由大到小。
 
-這次我有做加分項（Available Lists）：不要的節點不直接 `delete`，而是放進一條 available-space list，之後要新節點時先從裡面拿，沒有才 `new`。
-
 ## 解題策略
 
 ### 資料結構：有 header node 的環狀鏈結串列
