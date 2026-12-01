@@ -41,10 +41,7 @@
 
 1. **`ChainNode<T>`**：串列的節點，存 `data`（型別為 `T`）和 `link`。
 2. **`Chain<T>`**：有 `header` 的環狀串列。我多記了一個 `last` 指標，所以 `InsertBack`（尾端新增）是 O(1)。另外還有 `GetNode`（拿節點）、`Clear`（把全部資料節點還給 available-space list）、`Begin()`、`End()`，以及複製建構子、`operator=`、解構子。
-3. **`ChainIterator<T>`**：用來走訪串列的物件，內部存 `cur` 指標，支援 `*`（取資料參考）、`++`（前置遞增走下一個）、`!=`（比較）。因為 `End()` 回傳的是 `header`，所以走訪串列的標準寫法是：
-   ```cpp
-   for (ChainIterator<Term> it = x.poly.Begin(); it != x.poly.End(); ++it)
-   ```
+3. **`ChainIterator<T>`**：用來走訪串列的物件，內部存 `cur` 指標，支援 `*`（取資料參考）、`++`（前置遞增走下一個）、`!=`（比較）。因為 `End()` 回傳的是 `header`。
 4. **`Polynomial`**：裡面放一個 `Chain<Term>` 成員變數 `poly`，`Term` 包含 `{coef, exp}` 兩個 `int` 成員，所有多項式的功能都是靠這條串列做出來的。
 
 ### 加分項：Available Lists
