@@ -216,9 +216,9 @@ float Polynomial::Evaluate(float x) const {
 
 int main() {
     Polynomial a, b;
-    cout << "¿é¤J a¡]¶µ¼Æ «Y¼Æ ¦¸¤è ...¡^¡G";
+    cout << "è¼¸å…¥ aï¼š";
     cin >> a;
-    cout << "¿é¤J b¡G";
+    cout << "è¼¸å…¥ bï¼š";
     cin >> b;
     cout << "a = " << a << endl;
     cout << "b = " << b << endl;
@@ -227,12 +227,12 @@ int main() {
     cout << "a * b = " << a * b << endl;
     cout << "a(2) = " << a.Evaluate(2) << endl;
     Polynomial c(a);
-    cout << "½Æ»s«Øºc¤l c(a)¡Gc = " << c << endl;
+    cout << "è¤‡è£½å»ºæ§‹å­ c(a)ï¼šc = " << c << endl;
     c = b;
-    cout << "½á­È¹Bºâ¤l c = b¡Gc = " << c << endl;
+    cout << "è³¦å€¼é‹ç®—å­ c = bï¼šc = " << c << endl;
     Polynomial& r = c;
     c = r;
-    cout << "¦Û§Ú½á­È c = c¡Gc = " << c << endl;
-    cout << "½T»{ a¡Bb ¨S³Q§ï¨ì¡Ga = " << a << "¡Ab = " << b << endl;
+    cout << "è‡ªæˆ‘è³¦å€¼ c = cï¼šc = " << c << endl;
+    cout << "ç¢ºèª aã€b æ²’è¢«æ”¹åˆ°ï¼ša = " << a << "ï¼Œb = " << b << endl;
     return 0;
 }
