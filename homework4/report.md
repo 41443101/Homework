@@ -42,6 +42,294 @@
 
 這個部分主要是讓用不到的節點可以重複使用。當矩陣不再使用時，會把節點放回 `av` 串列，下次需要節點時再從裡面取出，減少重複配置記憶體的次數。
 
+## 程式實作
+
+```cpp
+#include <iostream>
+using namespace std;
+
+// 一個盒子放一個非零的數字
+struct Node {
+    int row, col, val;
+    Node* right;
+    Node* down;
+    Node* next;
+};
+
+// 不用的盒子丟這裡 之後可以再拿來用
+Node* av = NULL;
+
+// 要盒子就先撿回收的 沒有才開新的
+Node* newNode() {
+    if (av == NULL) return new Node;
+    Node* p = av;
+    av = av->right;
+    return p;
+}
+
+// 用完的盒子丟回去回收
+void freeNode(Node* p) {
+    p->right = av;
+    av = p;
+}
+
+class Matrix {
+public:
+    Node* head;
+
+    // 先蓋一個空矩陣 裡面只有開頭
+    void create(int r, int c) {
+        head = newNode();
+        head->row = r;
+        head->col = c;
+        int n = r;
+        if (c > n) n = c;
+        Node* last = head;
+        for (int i = 0; i < n; i++) {
+            Node* h = newNode();
+            // 自己指自己就是這排還沒東西
+            h->right = h;
+            h->down = h;
+            last->next = h;
+            last = h;
+        }
+        last->next = head;
+    }
+
+    // 從頭一個一個數到第 i 個
+    Node* getHead(int i) const {
+        Node* h = head->next;
+        for (int k = 0; k < i; k++) h = h->next;
+        return h;
+    }
+
+    // 放數字 要照順序放
+    void insert(int r, int c, int v) {
+        // 是零就不用存 這是稀疏矩陣的重點
+        if (v == 0) return;
+        Node* p = newNode();
+        p->row = r;
+        p->col = c;
+        p->val = v;
+
+        Node* h = getHead(r);
+        Node* q = h;
+        // 一直往右走到最後一個
+        while (q->right != h) q = q->right;
+        q->right = p;
+        // 最後接回開頭繞成一圈
+        p->right = h;
+
+        h = getHead(c);
+        q = h;
+        // 往下也是一樣的做法
+        while (q->down != h) q = q->down;
+        q->down = p;
+        p->down = h;
+    }
+
+    // 找某一格 找不到就是零
+    int get(int r, int c) const {
+        Node* h = getHead(r);
+        for (Node* p = h->right; p != h; p = p->right)
+            if (p->col == c) return p->val;
+        return 0;
+    }
+
+    // 整個矩陣的盒子全部回收
+    void clear() {
+        Node* h = head->next;
+        while (h != head) {
+            Node* p = h->right;
+            while (p != h) {
+                // 回收前先記住下一個 不然會找不到
+                Node* t = p->right;
+                freeNode(p);
+                p = t;
+            }
+            Node* t = h->next;
+            freeNode(h);
+            h = t;
+        }
+        freeNode(head);
+    }
+
+    // 照著別人的矩陣抄一份
+    void copy(const Matrix& a) {
+        create(a.head->row, a.head->col);
+        for (int i = 0; i < a.head->row; i++) {
+            Node* h = a.getHead(i);
+            for (Node* p = h->right; p != h; p = p->right)
+                insert(i, p->col, p->val);
+        }
+    }
+
+    Matrix() { create(0, 0); }
+    Matrix(const Matrix& a) { copy(a); }
+    // 矩陣不用了就自動回收
+    ~Matrix() { clear(); }
+
+    // 等號就是先清掉舊的再抄新的
+    Matrix& operator=(const Matrix& a) {
+        if (this != &a) {
+            clear();
+            copy(a);
+        }
+        return *this;
+    }
+
+    // 加法就是同一格加起來
+    Matrix operator+(const Matrix& b) const {
+        if (head->row != b.head->row || head->col != b.head->col) throw "size error";
+        Matrix ans;
+        ans.clear();
+        ans.create(head->row, head->col);
+        for (int i = 0; i < head->row; i++)
+            for (int j = 0; j < head->col; j++)
+                ans.insert(i, j, get(i, j) + b.get(i, j));
+        return ans;
+    }
+
+    // 減法就是同一格相減
+    Matrix operator-(const Matrix& b) const {
+        if (head->row != b.head->row || head->col != b.head->col) throw "size error";
+        Matrix ans;
+        ans.clear();
+        ans.create(head->row, head->col);
+        for (int i = 0; i < head->row; i++)
+            for (int j = 0; j < head->col; j++)
+                ans.insert(i, j, get(i, j) - b.get(i, j));
+        return ans;
+    }
+
+    // 乘法是左邊的列乘右邊的行再加總
+    Matrix operator*(const Matrix& b) const {
+        if (head->col != b.head->row) throw "size error";
+        Matrix ans;
+        ans.clear();
+        ans.create(head->row, b.head->col);
+        for (int i = 0; i < head->row; i++)
+            for (int j = 0; j < b.head->col; j++) {
+                int sum = 0;
+                for (int k = 0; k < head->col; k++)
+                    sum += get(i, k) * b.get(k, j);
+                ans.insert(i, j, sum);
+            }
+        return ans;
+    }
+
+    // 轉置就是列跟行交換
+    Matrix Transpose() const {
+        Matrix ans;
+        ans.clear();
+        ans.create(head->col, head->row);
+        for (int j = 0; j < head->col; j++) {
+            Node* h = getHead(j);
+            for (Node* p = h->down; p != h; p = p->down)
+                ans.insert(j, p->row, p->val);
+        }
+        return ans;
+    }
+};
+
+// 讀資料 打三個負一代表結束
+istream& operator>>(istream& in, Matrix& m) {
+    int r, c, v;
+    if (!(in >> r >> c)) return in;
+    m.clear();
+    m.create(r, c);
+    while (in >> r >> c >> v) {
+        if (r == -1) break;
+        m.insert(r, c, v);
+    }
+    return in;
+}
+
+// 只印有存的數字
+ostream& operator<<(ostream& out, const Matrix& m) {
+    out << m.head->row << " " << m.head->col << endl;
+    for (int i = 0; i < m.head->row; i++) {
+        Node* h = m.getHead(i);
+        for (Node* p = h->right; p != h; p = p->right)
+            out << i << " " << p->col << " " << p->val << endl;
+    }
+    return out;
+}
+
+// 整個格子印出來 零也印
+void show(const Matrix& m) {
+    cout << endl;
+    for (int i = 0; i < m.head->row; i++) {
+        for (int j = 0; j < m.head->col; j++)
+            cout << m.get(i, j) << " ";
+        cout << endl;
+    }
+    cout << endl;
+}
+
+// 主程式 先讀兩個矩陣再看選單
+int main() {
+    Matrix a, b;
+    cout << "Input A (rows cols, then row col value, end with -1 -1 -1):" << endl;
+    cin >> a;
+    cout << "Input B:" << endl;
+    cin >> b;
+
+    int n;
+    // 選單一直重複 按零才離開
+    while (true) {
+        cout << "1. (A + B)" << endl;
+        cout << "2. (A - B)" << endl;
+        cout << "3. (A * B)" << endl;
+        cout << "4. Transpose" << endl;
+        cout << "5. Show A and B" << endl;
+        cout << "0. Exit" << endl;
+        cout << "Choose: ";
+        if (!(cin >> n) || n == 0) break;
+
+        try {
+            if (n == 1) show(a + b);
+            else if (n == 2) show(a - b);
+            else if (n == 3) show(a * b);
+            else if (n == 4) {
+                char x;
+                cout << "Choose matrix (A/B): ";
+                cin >> x;
+                if (x == 'A' || x == 'a') show(a.Transpose());
+                else if (x == 'B' || x == 'b') show(b.Transpose());
+                else cout << "Wrong matrix" << endl;
+            }
+            else if (n == 5) {
+                show(a);
+                show(b);
+            }
+            else cout << "Wrong choice" << endl;
+        }
+        // 大小不合就印錯誤訊息
+        catch (const char* msg) {
+            cout << msg << endl;
+        }
+    }
+}
+```
+
+## 效能分析
+
+假設矩陣是 n 列 m 行，s 是 n、m 中較大的數，t 是非零項數量。
+
+| 函式 | 時間複雜度 |
+|------|-----------|
+| `create` | O(s) |
+| `getHead`、`get`、`insert` | O(s) |
+| `clear`、解構子 | O(s + t) |
+| 複製建構子、`operator=` | O((n + t)s) |
+| `operator>>` | O((1 + t)s) |
+| `operator<<` | O(ns + t) |
+| `show` | O(nms) |
+| `operator+`、`operator-` | O(nms) |
+| `operator*`（n×m 乘 m×p，q 為三者最大值） | O(nmpq) |
+| `Transpose` | O((m + t)s) |
+
 ## 可以改進的地方
 
 目前的加減法還是會逐格查找矩陣中的數值，如果矩陣太大，執行效率就可能比較差。之後可以考慮直接比較兩邊的非零項，減少不必要的查找。
@@ -55,6 +343,166 @@
 這次總共安排了四種測試情況，分別是一般矩陣運算、相加後全部變成 0、其中一個矩陣為全 0，以及兩個矩陣大小不同的情況。
 
 透過這幾種測試，可以檢查加減乘和轉置的結果，也能確認矩陣大小不符合運算條件時，程式是否會顯示錯誤訊息。
+
+### 測試一：一般情況
+
+輸入（先 A 後 B）：
+
+```text
+3 3
+0 0 1
+0 2 2
+2 1 3
+-1 -1 -1
+3 3
+0 0 4
+1 2 5
+2 1 -3
+-1 -1 -1
+```
+
+執行結果（整理過，省略選單和提示字）：
+
+```text
+[A + B]
+5 0 2
+0 0 5
+0 0 0
+
+[A - B]
+-3 0 2
+0 0 -5
+0 6 0
+
+[A * B]
+4 -6 0
+0 0 0
+0 0 15
+
+[A 的轉置]
+1 0 0
+0 0 3
+2 0 0
+
+[B 的轉置]
+4 0 0
+0 0 -3
+0 5 0
+```
+
+### 測試二：相加後整個抵消成 0
+
+輸入：
+
+```text
+2 2
+0 0 1
+1 1 -2
+-1 -1 -1
+2 2
+0 0 -1
+1 1 2
+-1 -1 -1
+```
+
+執行結果：
+
+```text
+[A + B]
+0 0
+0 0
+
+[A - B]
+2 0
+0 -4
+
+[A * B]
+-1 0
+0 -4
+
+[A 的轉置]
+1 0
+0 -2
+
+[B 的轉置]
+-1 0
+0 2
+```
+
+### 測試三：A 是全 0 矩陣
+
+輸入：
+
+```text
+2 2
+-1 -1 -1
+2 2
+0 1 7
+1 0 8
+-1 -1 -1
+```
+
+執行結果：
+
+```text
+[A + B]
+0 7
+8 0
+
+[A - B]
+0 -7
+-8 0
+
+[A * B]
+0 0
+0 0
+
+[A 的轉置]
+0 0
+0 0
+
+[B 的轉置]
+0 8
+7 0
+```
+
+### 測試四：大小不同
+
+輸入：
+
+```text
+2 3
+0 1 2
+1 2 3
+-1 -1 -1
+3 2
+1 0 4
+2 1 5
+-1 -1 -1
+```
+
+執行結果：
+
+```text
+[A + B]
+size error
+
+[A - B]
+size error
+
+[A * B]
+8 0
+0 15
+
+[A 的轉置]
+0 0
+2 0
+0 3
+
+[B 的轉置]
+0 4 0
+0 0 5
+```
 
 ## 心得討論
 
